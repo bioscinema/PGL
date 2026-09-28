@@ -1,15 +1,14 @@
-#' PGL: Phylogeny-Guided Global-Local Shrinkage for Microbiome Regression
+#' PGL: Phylogeny-Guided Global-Local Shrinkage for Microbiome Feature Selection
 #'
-#' Bayesian sparse regression for microbiome feature tables (e.g. OTU/ASV
-#' count tables) that uses a phylogenetic tree to structure a global-local
-#' (horseshoe-type) shrinkage prior on regression coefficients across
-#' features. Provides utilities to check a phylogenetic tree for degenerate
-#' branch lengths ([check_zero_branch_lengths()]), build the phylogenetic
-#' prior correlation matrix among features
-#' ([compute_phylogenetic_correlation()]), fit the model via an adaptive
-#' Metropolis-within-Gibbs MCMC sampler implemented in RcppArmadillo
-#' ([pgl_fit()]), and perform posterior-sample-based variable selection
-#' ([select_variables()]).
+#' Fits an observed-support multinomial logit-normal model for microbiome
+#' counts. A Brownian correlation from a supplied rooted phylogeny guides
+#' global-local shrinkage of ASV-specific exposure effects. Borrowing is
+#' learned through exposure-specific weights, and each coefficient vector
+#' is projected to sum to zero. [pgl_fit()] also fits the nested PIND model
+#' when borrowing weights are fixed at zero. The effect target is a
+#' conditional log-ratio slope relative to the mean over retained features.
+#' [compute_phylogenetic_correlation()] constructs the tree correlation;
+#' [select_variables()] applies posterior selection rules.
 #'
 #' @keywords internal
 #' @useDynLib PGL, .registration = TRUE

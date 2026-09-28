@@ -4,12 +4,10 @@
 
 #' Check a phylogenetic tree for zero-length or invalid branch lengths
 #'
-#' Zero, negative, or non-finite branch lengths break the graph-Laplacian
-#' construction used by [compute_phylogenetic_correlation()] (isolated or
-#' degenerate nodes, singular degree matrix, etc.), so it is useful to
-#' inspect a tree before fitting. This mirrors the "Check for zero-branch
-#' lengths in phylogenetic tree" diagnostic used during exploratory
-#' analysis.
+#' Zero, negative, or non-finite branch lengths can make Brownian
+#' root-to-tip covariance degenerate. Inspect the supplied rooted tree before
+#' calling [compute_phylogenetic_correlation()], which floors invalid and
+#' very short edges for numerical stability.
 #'
 #' @param tree an object of class `"phylo"` (e.g. from [ape::read.tree()] or
 #'   `phyloseq::phy_tree()`)

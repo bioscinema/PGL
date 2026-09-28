@@ -2,14 +2,17 @@
 % Please edit documentation in R/pgl_mcmc.R
 \name{pgl_fit}
 \alias{pgl_fit}
-\title{Fit the PGL / PIND sparse phylogenetically-structured regression model}
+\title{Fit phylogeny-guided global--local shrinkage (PGL)}
 \usage{
 pgl_fit(
   y,
   x,
-  C,
+  R_phylo,
   z = NULL,
   eta = NULL,
+  omega_group = NULL,
+  estimate_omega = TRUE,
+  omega_init = 0.5,
   n_iter = 20000,
   thin = 5,
   burn_in = 0.5,
@@ -20,69 +23,45 @@ pgl_fit(
 )
 }
 \arguments{
-\item{y}{n x K matrix of counts (samples x features), e.g. an OTU/ASV
-table with samples as rows and features as columns.}
+\item{y}{n by K count matrix}
 
-\item{x}{n x p matrix (or data.frame coercible to one) of covariates of
-primary interest.}
+\item{x}{n by p exposure design matrix; include all non-reference dummies
+simultaneously for a categorical exposure}
 
-\item{C}{K x K feature-by-feature correlation matrix, used as the prior
-correlation of the regression coefficients across features. Use
-\code{\link{compute_phylogenetic_correlation}} for the phylogeny-aware (PGL)
-model, or \code{diag(ncol(y))} for the phylogeny-independent (PIND) model.}
+\item{R_phylo}{K by K Brownian phylogenetic correlation from
+[compute_phylogenetic_correlation()]. Its tip names must match the count
+columns when both have names.}
 
-\item{z}{optional n x d matrix of adjustment/nuisance covariates.
-Defaults to a single intercept column if \code{NULL}.}
+\item{z}{optional nuisance design; defaults to an intercept}
 
-\item{eta}{optional n x K presence/absence gating matrix; defaults to
-\code{(y > 0) * 1}.}
+\item{eta}{optional binary observed-support matrix; defaults to `y > 0`.
+It gates only the multinomial likelihood. The Gaussian latent layer
+includes all K coordinates.}
 
-\item{n_iter}{total number of MCMC iterations (default 20000).}
+\item{omega_group}{length-p labels. Columns with the same label share omega}
 
-\item{thin}{thinning interval for stored draws (default 5).}
+\item{estimate_omega}{if FALSE, omega is held at omega_init; omega_init=0
+is the centered PIND nested model}
 
-\item{burn_in}{fraction in \verb{(0, 1)} of stored draws discarded as burn-in,
-or an integer number of stored draws to discard (default \code{0.5}, i.e.
-the first half of the stored chain).}
+\item{omega_init}{scalar or one value per omega group}
 
-\item{prior, control, adapt}{optional lists overriding the corresponding
-entries of \code{\link{pgl_default_prior}}, \code{\link{pgl_default_control}},
-\code{\link{pgl_default_adapt}}.}
+\item{n_iter, thin, burn_in}{MCMC controls}
 
-\item{seed}{optional integer RNG seed for reproducibility.}
+\item{prior, control, adapt}{optional overrides of defaults}
+
+\item{seed}{random seed}
 }
 \value{
-An object of class \code{"pgl_fit"}, a list with elements:
-\describe{
-\item{beta}{K x p x n_draws array of post-burn-in posterior draws of
-the regression coefficients (feature x covariate x draw)}
-\item{tau}{n_draws x p matrix of global shrinkage draws}
-\item{acceptance}{per-iteration acceptance-rate data frame}
-\item{step_size}{per-iteration adapted proposal-SD data frame}
-\item{n_iter, thin, n_burn}{run metadata}
-\item{prior, control, adapt}{the settings actually used}
-}
+A `pgl_fit` object containing post-warm-up `beta`, `tau`, and
+  `omega` draws, sampler diagnostics, the stabilized tree correlation,
+  and run settings.
 }
 \description{
-High-level interface to the RcppArmadillo Metropolis-within-Gibbs sampler.
-Builds default priors, control and adaptation settings and an initial
-state, runs the sampler, and returns post-burn-in posterior draws of the
-regression coefficients \code{beta} (and the global shrinkage parameters
-\code{tau}).
-}
-\examples{
-\donttest{
-set.seed(1)
-n <- 20; K <- 6
-y <- matrix(rpois(n * K, 5), n, K)
-x <- matrix(rbinom(n, 1, 0.5), n, 1, dimnames = list(NULL, "treat"))
-C <- diag(K)  # phylogeny-independent (PIND) example
-fit <- pgl_fit(y, x, C = C, n_iter = 200, thin = 2, burn_in = 0.5, seed = 1)
-dim(fit$beta)
-}
-}
-\seealso{
-\code{\link{pgl_contrast}} to extract draws for a linear combination of
-coefficients, and \code{\link{select_variables}} for posterior-based variable
-selection.
+For each exposure column, the feature effects are exactly centered:
+`beta_j = P (tau_j * lambda_j * latent_j)`, where `P = I - 11'/K` and
+`latent_j` has correlation `(1-omega_g)I + omega_g R_phylo`.
+A coefficient is a conditional log-ratio slope relative to the mean over
+retained features. Columns of one categorical exposure can share `omega_g`
+through `omega_group`. Setting `estimate_omega = FALSE, omega_init = 0`
+fits the nested phylogeny-independent model (PIND).
 }

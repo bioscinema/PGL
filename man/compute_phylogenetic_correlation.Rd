@@ -2,51 +2,32 @@
 % Please edit documentation in R/phylo_correlation.R
 \name{compute_phylogenetic_correlation}
 \alias{compute_phylogenetic_correlation}
-\title{Compute a phylogenetic correlation matrix among tree tips}
+\title{Brownian-motion phylogenetic correlation among tree tips}
 \usage{
 compute_phylogenetic_correlation(
   tree,
-  check = TRUE,
-  floor_factor = 0.001,
-  jitter = 1e-08
+  feature_names = NULL,
+  floor_factor = 1e-06,
+  eigen_floor = 1e-08
 )
 }
 \arguments{
-\item{tree}{an object of class \code{"phylo"} with branch lengths
-(\code{tree$edge.length})}
+\item{tree}{A rooted `ape` phylo object with branch lengths.}
 
-\item{check}{logical; if \code{TRUE} (default), branch lengths that are
-non-positive or non-finite are floored to
-\code{floor_factor * min(positive branch length)} before building the
-correlation matrix (avoids singularities from zero-length branches; see
-\code{\link{check_zero_branch_lengths}} to inspect these first)}
+\item{feature_names}{Optional desired order/subset of tip labels.}
 
-\item{floor_factor}{multiplier used to compute the flooring value when
-\code{check = TRUE} (default \code{1e-3})}
+\item{floor_factor}{Floor for non-positive and non-finite branch lengths,
+relative to the smallest positive branch.}
 
-\item{jitter}{numeric nugget added to the diagonal before projecting to
-the nearest correlation matrix, for numerical stability (default
-\code{1e-8})}
+\item{eigen_floor}{Numerical eigenvalue floor.}
 }
 \value{
-a K x K numeric correlation matrix (K = number of tips), with
-\code{dimnames} set to \code{tree$tip.label} on both margins
+A feature-by-feature Brownian correlation matrix.
 }
 \description{
-Builds the prior correlation matrix among leaves (features, e.g.
-OTUs/taxa) of a phylogenetic tree, used as \code{C} in \code{\link{pgl_fit}}. The
-construction: (1) build the weighted adjacency matrix of the tree
-(tips + internal nodes) with edge weights equal to branch lengths, (2)
-form the normalized graph Laplacian, (3) take its Moore-Penrose
-pseudoinverse, (4) restrict to the tip x tip submatrix and rescale to a
-correlation matrix (unit diagonal), and (5) project to the nearest valid
-correlation matrix for numerical stability.
-}
-\examples{
-\dontrun{
-chk <- check_zero_branch_lengths(tree)
-if (!chk$ok) message("tree has degenerate branch lengths; flooring them")
-C <- compute_phylogenetic_correlation(tree)
-fit <- pgl_fit(y, x, C = C)
-}
+Uses `ape::vcv.phylo(model = "Brownian")` on a supplied rooted tree.
+Each covariance is the shared root-to-MRCA path length, standardized
+to unit marginal variance. Small eigenvalue adjustments ensure positive
+definiteness. Root placement is an upstream tree choice and can change
+this correlation.
 }

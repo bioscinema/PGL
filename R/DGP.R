@@ -1,7 +1,11 @@
-#' Generate Microbiome Data with Phylogenetic Structure
+#' Generate model-based microbiome counts with tree-aligned signals
 #'
-#' This function simulates microbiome compositional data with presence-absence patterns,
-#' phylogenetic correlation structure, and both X and Z covariates.
+#' Simulates counts from the observed-support multinomial logit-normal layer
+#' used in the manuscript's model-based experiment. Tree-based generation
+#' uses the same rooted Brownian correlation as [pgl_fit()]. Active exposure
+#' effects are centered within their active set, so every true coefficient
+#' vector sums to zero while inactive coefficients remain zero. The supplied
+#' eta is the generating support, which need not equal observed nonzero counts.
 #'
 #' @param N Sample size (default: 50)
 #' @param depth Sequencing depth (default: 50000)
@@ -9,8 +13,8 @@
 #' @param p Number of X covariates (default: 1)
 #' @param d Number of Z covariates (default: 5)
 #' @param presence_prob Probability of OTU presence in each sample (default: 0.5)
-#' @param phylo_method Method for phylogenetic covariance: "iid" for diagonal matrix, 
-#'   "rtree" for random tree-based covariance (default: "rtree")
+#' @param phylo_method "iid" for independent presence, or "rtree" for a
+#'   random rooted tree and Brownian correlation (default).
 #' @param sparsity_level Probability that a coefficient is non-zero (default: 0.3)
 #' @param slab_variance Variance scaling for non-zero coefficients in the slab (default: 1.0)
 #' @param phylo_alignment Proportion of active taxa assigned to phylogenetically clustered signal groups.
@@ -26,10 +30,10 @@
 #'   \item{X}{N x p covariate matrix}
 #'   \item{Z}{N x d covariate matrix}
 #'   \item{eta}{N x K presence-absence matrix}
-#'   \item{C}{K x K phylogenetic covariance matrix}
+#'   \item{C}{K x K generating correlation matrix, usable as R_phylo in pgl_fit()}
 #'   \item{chol_C}{Cholesky decomposition of C}
 #'   \item{tree}{Phylogenetic tree (phylo object from ape; NULL if phylo_method='iid')}
-#'   \item{truth}{List of true parameter values (u, beta_tilde, beta, gamma, sigma, inclusion)}
+#'   \item{truth}{List of true parameters; each beta column sums to zero}
 #'   \item{pi}{N x K true probability matrix}
 #'   \item{theta}{N x K true abundance parameter matrix}
 #'
@@ -38,10 +42,11 @@
 #' data <- generate_microbiome_data()
 #' 
 #' # Generate data with custom parameters
-#' data <- generate_microbiome_data(N = 100, K = 40, p = 2, d = 3, 
+#' data <- generate_microbiome_data(N = 100, K = 40, p = 2, d = 3,
 #'                                   sparsity_level = 0.2, seed = 123)
 #'
 #' @export
+#' @importFrom stats qnorm rbinom rmultinom rnorm runif
 generate_microbiome_data <- function(N = 50, 
                                      depth = 50000, 
                                      K = 20, 
@@ -102,66 +107,9 @@ generate_microbiome_data <- function(N = 50,
   } else if (phylo_method == "rtree") {
     # Method 2: Random tree-based covariance
     
-    # Helper function to build adjacency matrix from tree
-    build_adjacency_matrix <- function(tree) {
-      N_nodes <- max(tree$edge)  # total number of nodes
-      
-      tip_names <- tree$tip.label
-      n_internal <- N_nodes - length(tip_names)
-      internal_names <- paste0("Node", seq_len(n_internal))
-      
-      node_names <- c(tip_names, internal_names)
-      
-      A <- matrix(0, nrow = N_nodes, ncol = N_nodes,
-                  dimnames = list(node_names, node_names))
-      
-      for (i in 1:nrow(tree$edge)) {
-        parent <- tree$edge[i, 1]
-        child <- tree$edge[i, 2]
-        A[parent, child] <- tree$edge.length[i]
-        A[child, parent] <- tree$edge.length[i]
-      }
-      return(A)
-    }
-    
-    # Generate random tree
-    if (!requireNamespace("ape", quietly = TRUE)) {
-      stop("Package 'ape' is required for phylo_method='rtree'. Please install it.")
-    }
+    # Use the same rooted Brownian correlation as the PGL fitting model.
     tree <- ape::rtree(K)
-    
-    # Build adjacency matrix
-    A <- build_adjacency_matrix(tree)
-    
-    # Compute graph Laplacian
-    D <- diag(rowSums(A))
-    L <- D - A
-    D_inv_sqrt <- diag(1 / sqrt(diag(D)))
-    L_norm <- D_inv_sqrt %*% L %*% D_inv_sqrt
-    
-    # Compute Moore-Penrose pseudoinverse
-    if (!requireNamespace("MASS", quietly = TRUE)) {
-      stop("Package 'MASS' is required for phylo_method='rtree'. Please install it.")
-    }
-    Lplus <- MASS::ginv(L_norm)
-    dimnames(Lplus) <- dimnames(L)
-    
-    # Extract covariance for tips (OTUs)
-    otu <- tree$tip.label
-    C <- Lplus[otu, otu]
-    
-    D_C <- diag(1 / sqrt(diag(C)))
-    C <- D_C %*% C %*% D_C
-    
-    # Use the same positive-definite covariance for generation, inversion,
-    # and Cholesky factorization.
-    C <- (C + t(C)) / 2
-    min_eigenvalue <- min(eigen(C, symmetric = TRUE, only.values = TRUE)$values)
-    ridge <- max(1e-8, -min_eigenvalue + 1e-8)
-    C <- C + ridge * diag(K)
-    D_C <- diag(1 / sqrt(diag(C)))
-    C <- D_C %*% C %*% D_C
-    C <- (C + t(C)) / 2
+    C <- compute_phylogenetic_correlation(tree)
     chol_C <- chol(C)
   }
   
@@ -272,7 +220,10 @@ generate_microbiome_data <- function(N = 50,
       
       feasible_sizes <- lengths(clade_tips[feasible])
       candidates <- feasible[feasible_sizes == max(feasible_sizes)]
-      chosen <- sample(candidates, 1L)
+      # Do not call sample(candidates, 1) directly: when candidates has
+      # length one and contains an integer m, base R samples from 1:m. That
+      # was the source of the old selector's occasional massive overshoot.
+      chosen <- candidates[sample.int(length(candidates), 1L)]
       chosen_tips <- clade_tips[[chosen]]
       
       selected_taxa <- sort(unique(c(selected_taxa, chosen_tips)))
@@ -309,7 +260,9 @@ generate_microbiome_data <- function(N = 50,
         )
         added <- available[order(nearest_distance)][seq_len(remainder)]
       } else {
-        added <- sample(available, remainder, replace = FALSE)
+        added <- available[
+          sample.int(length(available), remainder, replace = FALSE)
+        ]
       }
       
       selected_taxa <- sort(unique(c(selected_taxa, added)))
@@ -366,6 +319,10 @@ generate_microbiome_data <- function(N = 50,
   selected_nodes_by_exposure <- vector("list", p)
   phylo_taxa_by_exposure <- vector("list", p)
   random_taxa_by_exposure <- vector("list", p)
+  active_mean_removed <- numeric(p)
+  active_rms_before_centering <- numeric(p)
+  active_rms_after_centering <- numeric(p)
+  active_rms_target <- rep(sqrt(slab_variance), p)
   
   for (j in seq_len(p)) {
     if (signal_structure == "iid_spike" || phylo_method == "iid") {
@@ -456,6 +413,39 @@ generate_microbiome_data <- function(N = 50,
       )
     }
     
+    # -----------------------------------------------------------------------
+    # Corrected compositional DGP
+    # -----------------------------------------------------------------------
+    # The likelihood identifies beta only through its zero-sum representative.
+    # Centering all K coefficients after generating a sparse raw vector would
+    # turn every inactive coefficient into -mean(beta).  Instead, center only
+    # the active coefficients.  Inactive taxa therefore remain exactly zero,
+    # while the active support is an identifiable sparse zero-sum contrast.
+    raw_active_effect <- beta.true[active_taxa, j]
+    active_mean_removed[j] <- mean(raw_active_effect)
+    active_rms_before_centering[j] <- sqrt(mean(raw_active_effect^2))
+
+    centered_active_effect <-
+      raw_active_effect - active_mean_removed[j]
+    centered_rms <- sqrt(mean(centered_active_effect^2))
+
+    if (!is.finite(centered_rms) || centered_rms <= 1e-12) {
+      # This event has probability zero under the continuous generator, but a
+      # deterministic balanced fallback makes the invariant explicit.
+      centered_active_effect <- rep(c(-1, 1), length.out = target_active)
+      centered_active_effect <-
+        centered_active_effect - mean(centered_active_effect)
+      centered_rms <- sqrt(mean(centered_active_effect^2))
+    }
+
+    # Standardize every setting to the same target RMS.  This prevents the
+    # empirical signal magnitude from becoming confounded with phylogenetic
+    # alignment while preserving the relative pattern within the active set.
+    centered_active_effect <- centered_active_effect *
+      active_rms_target[j] / centered_rms
+    beta.true[active_taxa, j] <- centered_active_effect
+    active_rms_after_centering[j] <- sqrt(mean(centered_active_effect^2))
+
     # Retained for backward compatibility with existing evaluation code.
     beta_tilde.true[, j] <- beta.true[, j]
     
@@ -474,6 +464,26 @@ generate_microbiome_data <- function(N = 50,
       stop(sprintf(
         "Exposure %d: nonzero beta count is %d rather than %d",
         j, sum(beta.true[, j] != 0), target_active
+      ))
+    }
+    if (abs(sum(beta.true[, j])) > 1e-10) {
+      stop(sprintf(
+        "Exposure %d: corrected beta does not sum to zero (sum=%.3e)",
+        j, sum(beta.true[, j])
+      ))
+    }
+    if (abs(active_rms_after_centering[j] - active_rms_target[j]) > 1e-10) {
+      stop(sprintf(
+        paste0(
+          "Exposure %d: active RMS %.12f does not match target %.12f"
+        ),
+        j, active_rms_after_centering[j], active_rms_target[j]
+      ))
+    }
+    if (!identical(beta.true[, j] != 0, inclusion_indicators[, j] == 1L)) {
+      stop(sprintf(
+        "Exposure %d: corrected beta support does not match inclusion truth",
+        j
       ))
     }
     
@@ -502,7 +512,13 @@ generate_microbiome_data <- function(N = 50,
     selected_clades = selected_clades_by_exposure,
     selected_internal_nodes = selected_nodes_by_exposure,
     within_clade_sd = within_clade_sd,
-    min_abs_effect = min_abs_effect
+    min_abs_effect = min_abs_effect,
+    corrected_zero_sum_dgp = TRUE,
+    active_mean_removed = active_mean_removed,
+    active_rms_before_centering = active_rms_before_centering,
+    active_rms_after_centering = active_rms_after_centering,
+    active_rms_target = active_rms_target,
+    beta_column_sums = colSums(beta.true)
   )
   
   # gamma: coefficients for Z covariates
@@ -566,8 +582,17 @@ generate_microbiome_data <- function(N = 50,
   }
   
   # ============================================================================
-  # 8. Return results
+  # 8. Name features and return results
   # ============================================================================
+  feature_names <- if (is.null(tree)) paste0("taxon", seq_len(K)) else tree$tip.label
+  dimnames(C) <- list(feature_names, feature_names)
+  dimnames(chol_C) <- list(feature_names, feature_names)
+  colnames(y) <- colnames(eta.true) <- colnames(pi.true) <-
+    colnames(theta.true) <- colnames(u.true) <- feature_names
+  rownames(beta.true) <- rownames(beta_tilde.true) <-
+    rownames(gamma.true) <- feature_names
+  colnames(X) <- paste0("x", seq_len(p))
+  colnames(Z) <- paste0("z", seq_len(d))
   truth <- list(
     u          = u.true,
     beta_tilde = beta_tilde.true,

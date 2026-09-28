@@ -15,47 +15,47 @@ select_variables(
 }
 \arguments{
 \item{beta_draws}{a K x n_draws matrix of posterior draws (features x
-draws), e.g. \code{fit$beta[, "x1", ]} from \code{\link{pgl_fit}}, or the output of
-\code{\link{pgl_contrast}}. A plain numeric vector is treated as a single
+draws), e.g. `fit$beta[, "x1", ]` from [pgl_fit()], or the output of
+[pgl_contrast()]. A plain numeric vector is treated as a single
 feature.}
 
-\item{method}{selection rule: \code{"equitailed"}, \code{"hpd"}, or
-\code{"scaled_neighborhood"} (partial matching allowed).}
+\item{method}{selection rule: `"equitailed"`, `"hpd"`, or
+`"scaled_neighborhood"` (partial matching allowed).}
 
-\item{level}{credible level used for \code{"equitailed"} and \code{"hpd"} (default
-\code{0.95}, i.e. \code{alpha = 0.05}).}
+\item{level}{credible level used for `"equitailed"` and `"hpd"` (default
+`0.95`, i.e. `alpha = 0.05`).}
 
 \item{n_sd}{number of posterior standard deviations defining the
-"neighborhood of zero" for \code{"scaled_neighborhood"} (default \code{1}).}
+"neighborhood of zero" for `"scaled_neighborhood"` (default `1`).}
 
-\item{rope_threshold}{probability threshold for \code{"scaled_neighborhood"}:
+\item{rope_threshold}{probability threshold for `"scaled_neighborhood"`:
 a feature is selected when its posterior probability of lying within
-the neighborhood of zero is \verb{<= rope_threshold} (default \code{0.5}).}
+the neighborhood of zero is `<= rope_threshold` (default `0.5`).}
 
 \item{feature_names}{optional character vector of feature names; if
-\code{NULL}, uses \code{rownames(beta_draws)} or generic names.}
+`NULL`, uses `rownames(beta_draws)` or generic names.}
 }
 \value{
 a data frame with one row per feature, class
-\code{"pgl_selection"}, containing \code{feature}, \code{posterior_mean},
-\code{posterior_sd}, method-specific columns (\code{lower}/\code{upper} for
-\code{"equitailed"}/\code{"hpd"}, or \code{prob_in_neighborhood} for
-\code{"scaled_neighborhood"}), \code{selected} (logical), and \code{direction}
-(\code{"positive"}, \code{"negative"}, or \code{"none"}).
+  `"pgl_selection"`, containing `feature`, `posterior_mean`,
+  `posterior_sd`, method-specific columns (`lower`/`upper` for
+  `"equitailed"`/`"hpd"`, or `prob_in_neighborhood` for
+  `"scaled_neighborhood"`), `selected` (logical), and `direction`
+  (`"positive"`, `"negative"`, or `"none"`).
 }
 \description{
 Selects features ("signals") from MCMC posterior draws of a
-coefficient (or linear contrast of coefficients, see \code{\link{pgl_contrast}})
+coefficient (or linear contrast of coefficients, see [pgl_contrast()])
 using one of three rules:
 \describe{
-\item{\code{"equitailed"}}{feature selected if the central (equi-tailed)
-\code{level} credible interval excludes zero}
-\item{\code{"hpd"}}{feature selected if the \code{level} highest posterior
-density (HPD) credible interval excludes zero}
-\item{\code{"scaled_neighborhood"}}{feature selected if the posterior
-probability that \code{|beta|} falls within \code{n_sd} posterior standard
-deviations of zero is at most \code{rope_threshold} (default: selected
-when that "in-neighborhood" probability is \verb{<= 0.5})}
+  \item{`"equitailed"`}{feature selected if the central (equi-tailed)
+    `level` credible interval excludes zero}
+  \item{`"hpd"`}{feature selected if the `level` highest posterior
+    density (HPD) credible interval excludes zero}
+  \item{`"scaled_neighborhood"`}{feature selected if the posterior
+    probability that `|beta|` falls within `n_sd` posterior standard
+    deviations of zero is at most `rope_threshold` (default: selected
+    when that "in-neighborhood" probability is `<= 0.5`)}
 }
 }
 \examples{

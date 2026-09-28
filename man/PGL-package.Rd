@@ -2,20 +2,19 @@
 % Please edit documentation in R/PGL-package.R
 \docType{package}
 \name{PGL-package}
+\alias{PGL}
 \alias{PGL-package}
-\alias{_PACKAGE}
-\title{PGL: Phylogeny-Guided Global-Local Shrinkage for Microbiome Regression}
+\title{PGL: Phylogeny-Guided Global-Local Shrinkage for Microbiome Feature Selection}
 \description{
-Bayesian sparse regression for microbiome feature tables (e.g. OTU/ASV
-count tables) that uses a phylogenetic tree to structure a global-local
-(horseshoe-type) shrinkage prior on regression coefficients across
-features. Provides utilities to check a phylogenetic tree for degenerate
-branch lengths (\code{\link{check_zero_branch_lengths}}), build the
-phylogenetic prior correlation matrix among features
-(\code{\link{compute_phylogenetic_correlation}}), fit the model via an
-adaptive Metropolis-within-Gibbs MCMC sampler implemented in
-RcppArmadillo (\code{\link{pgl_fit}}), and perform posterior-sample-based
-variable selection (\code{\link{select_variables}}).
+Fits an observed-support multinomial logit-normal model for microbiome
+counts. A Brownian correlation from a supplied rooted phylogeny guides
+global-local shrinkage of ASV-specific exposure effects. Borrowing is
+learned through exposure-specific weights, and each coefficient vector
+is projected to sum to zero. [pgl_fit()] also fits the nested PIND model
+when borrowing weights are fixed at zero. The effect target is a
+conditional log-ratio slope relative to the mean over retained features.
+[compute_phylogenetic_correlation()] constructs the tree correlation;
+[select_variables()] applies posterior selection rules.
 }
 \seealso{
 Useful links:
@@ -23,8 +22,10 @@ Useful links:
   \item \url{https://github.com/bioscinema/PGL}
   \item Report bugs at \url{https://github.com/bioscinema/PGL/issues}
 }
+
 }
 \author{
 \strong{Maintainer}: Zhilan Xu \email{xu2zhi1lan2@gmail.com}
+
 }
 \keyword{internal}

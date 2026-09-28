@@ -2,24 +2,18 @@
 % Please edit documentation in R/pgl_mcmc.R
 \name{pgl_contrast}
 \alias{pgl_contrast}
-\title{Extract posterior draws for a linear contrast of coefficients}
+\title{Posterior draws for a linear contrast of exposure columns}
 \usage{
 pgl_contrast(fit, weights)
 }
 \arguments{
-\item{fit}{an object returned by \code{\link{pgl_fit}}}
+\item{fit}{A fitted object from [pgl_fit()].}
 
-\item{weights}{a named numeric vector giving weights on columns of
-\code{fit$beta} (names must match \code{dimnames(fit$beta)[[2]]}, i.e.
-\code{colnames(x)})}
+\item{weights}{Named numeric vector with names matching exposure columns.}
 }
 \value{
-a K x n_draws matrix of posterior draws for
-\code{sum_j weights[j] * beta[, j, ]}, ready to pass to
-\code{\link{select_variables}}
+A feature-by-draw matrix of the requested contrast.
 }
 \description{
-Combines posterior draws across covariate columns of \code{fit$beta}, e.g. to
-obtain the effect of a treatment in a specific subgroup from a model with
-a treatment-by-covariate interaction.
+Posterior draws for a linear contrast of exposure columns
 }

@@ -1,124 +1,113 @@
-# Phylogenetic correlation matrix construction, generalized from the
-# analysis-specific make_phylogenetic_correlation() in analysis_common.R
-# and the inline computation in real_data_analysis.R.
-
-#' Build a weighted adjacency matrix from a phylogenetic tree
+#' Project feature effects onto the compositional contrast space
 #'
-#' Internal helper: constructs the (tips + internal nodes) x (tips +
-#' internal nodes) adjacency matrix with edge weights equal to branch
-#' lengths, as used by [compute_phylogenetic_correlation()].
-#'
-#' @param tree an object of class `"phylo"`
-#' @return a symmetric square numeric matrix with `dimnames` given by tip
-#'   labels followed by `Node1, Node2, ...` for internal nodes
-#' @keywords internal
+#' @param K Number of retained features.
+#' @return the K by K matrix I - 11'/K
 #' @noRd
-.pgl_build_adjacency_matrix <- function(tree) {
-  n_node <- max(tree$edge)
-  node_names <- c(tree$tip.label, paste0("Node", seq_len(n_node - length(tree$tip.label))))
-  A <- matrix(0, n_node, n_node, dimnames = list(node_names, node_names))
-  for (i in seq_len(nrow(tree$edge))) {
-    parent <- tree$edge[i, 1]
-    child <- tree$edge[i, 2]
-    edge_length <- tree$edge.length[i]
-    A[parent, child] <- edge_length
-    A[child, parent] <- edge_length
+.pgl_projection <- function(K) {
+  if (length(K) != 1L || !is.finite(K) || K < 2L || K != as.integer(K)) {
+    stop("K must be an integer of at least two.")
   }
-  A
+  diag(K) - matrix(1 / K, K, K)
 }
 
-#' Compute a phylogenetic correlation matrix among tree tips
+#' Stabilize a candidate phylogenetic correlation matrix
 #'
-#' Builds the prior correlation matrix among leaves (features, e.g.
-#' OTUs/taxa) of a phylogenetic tree, used as `C` in [pgl_fit()]. The
-#' construction: (1) build the weighted adjacency matrix of the tree
-#' (tips + internal nodes) with edge weights equal to branch lengths, (2)
-#' form the normalized graph Laplacian, (3) take its Moore-Penrose
-#' pseudoinverse, (4) restrict to the tip x tip submatrix and rescale to a
-#' correlation matrix (unit diagonal), and (5) project to the nearest valid
-#' correlation matrix for numerical stability.
+#' @param R square numeric matrix
+#' @param eigen_floor smallest permitted eigenvalue
+#' @return a symmetric positive-definite correlation matrix
+#' @noRd
+.pgl_stabilize_correlation <- function(R, eigen_floor = 1e-8) {
+  R <- as.matrix(R)
+  if (nrow(R) != ncol(R) || any(!is.finite(R))) {
+    stop("R must be a finite square matrix.")
+  }
+  if (any(diag(R) <= 0)) stop("R must have a positive diagonal.")
+  labels <- dimnames(R)
+  R <- (R + t(R)) / 2
+  R <- stats::cov2cor(R)
+
+  decomposition <- eigen(R, symmetric = TRUE)
+  values <- pmax(decomposition$values, eigen_floor)
+  R <- tcrossprod(sweep(decomposition$vectors, 2L, sqrt(values), `*`))
+  R <- stats::cov2cor((R + t(R)) / 2)
+
+  minimum <- min(eigen(R, symmetric = TRUE, only.values = TRUE)$values)
+  if (minimum < eigen_floor) {
+    mixing <- (eigen_floor - minimum) / (1 - minimum)
+    R <- (1 - mixing) * R + mixing * diag(nrow(R))
+  }
+  R <- (R + t(R)) / 2
+  diag(R) <- 1
+  dimnames(R) <- labels
+  R
+}
+
+#' Brownian-motion phylogenetic correlation among tree tips
 #'
-#' @param tree an object of class `"phylo"` with branch lengths
-#'   (`tree$edge.length`)
-#' @param check logical; if `TRUE` (default), branch lengths that are
-#'   non-positive or non-finite are floored to
-#'   `floor_factor * min(positive branch length)` before building the
-#'   correlation matrix (avoids singularities from zero-length branches; see
-#'   [check_zero_branch_lengths()] to inspect these first)
-#' @param floor_factor multiplier used to compute the flooring value when
-#'   `check = TRUE` (default `1e-3`)
-#' @param jitter numeric nugget added to the diagonal before projecting to
-#'   the nearest correlation matrix, for numerical stability (default
-#'   `1e-8`)
+#' Uses `ape::vcv.phylo(model = "Brownian")` on a supplied rooted tree.
+#' Each covariance is the shared root-to-MRCA path length, standardized
+#' to unit marginal variance. Small eigenvalue adjustments ensure positive
+#' definiteness. Root placement is an upstream tree choice and can change
+#' this correlation.
 #'
-#' @return a K x K numeric correlation matrix (K = number of tips), with
-#'   `dimnames` set to `tree$tip.label` on both margins
-#'
-#' @examples
-#' \dontrun{
-#' chk <- check_zero_branch_lengths(tree)
-#' if (!chk$ok) message("tree has degenerate branch lengths; flooring them")
-#' C <- compute_phylogenetic_correlation(tree)
-#' fit <- pgl_fit(y, x, C = C)
-#' }
+#' @param tree A rooted `ape` phylo object with branch lengths.
+#' @param feature_names Optional desired order/subset of tip labels.
+#' @param floor_factor Floor for non-positive and non-finite branch lengths,
+#'   relative to the smallest positive branch.
+#' @param eigen_floor Numerical eigenvalue floor.
+#' @return A feature-by-feature Brownian correlation matrix.
 #' @export
-compute_phylogenetic_correlation <- function(tree, check = TRUE,
-                                              floor_factor = 1e-3,
-                                              jitter = 1e-8) {
-  if (!inherits(tree, "phylo")) {
-    stop("`tree` must be an object of class 'phylo'.")
+compute_phylogenetic_correlation <- function(tree, feature_names = NULL,
+                                   floor_factor = 1e-6,
+                                   eigen_floor = 1e-8) {
+  if (!requireNamespace("ape", quietly = TRUE)) {
+    stop("Package 'ape' is required to construct phylogenetic correlation.")
   }
-  if (is.null(tree$edge.length)) {
-    stop("The phylogenetic tree has no branch lengths.")
+  if (!inherits(tree, "phylo")) stop("tree must inherit from 'phylo'.")
+  if (is.null(tree$edge.length)) stop("tree must contain branch lengths.")
+  if (!ape::is.rooted(tree)) stop("tree must be rooted before computing Brownian correlation.")
+  if (anyDuplicated(tree$tip.label)) stop("tree tip labels must be unique.")
+  if (length(floor_factor) != 1L || !is.finite(floor_factor) || floor_factor <= 0 ||
+      length(eigen_floor) != 1L || !is.finite(eigen_floor) ||
+      eigen_floor <= 0 || eigen_floor >= 1) {
+    stop("floor_factor and eigen_floor must be valid positive scalars.")
   }
 
-  if (check) {
-    positive <- tree$edge.length[is.finite(tree$edge.length) & tree$edge.length > 0]
-    if (!length(positive)) {
-      stop("The phylogenetic tree has no positive branch lengths.")
+  positive <- tree$edge.length[is.finite(tree$edge.length) & tree$edge.length > 0]
+  if (!length(positive)) stop("tree has no positive finite branch lengths.")
+  floor_length <- min(positive) * floor_factor
+  bad <- !is.finite(tree$edge.length) | tree$edge.length < floor_length
+  tree$edge.length[bad] <- floor_length
+
+  covariance <- ape::vcv.phylo(tree, model = "Brownian", corr = FALSE)
+  if (!is.null(feature_names)) {
+    if (!is.character(feature_names) || !length(feature_names) ||
+        anyNA(feature_names) || anyDuplicated(feature_names)) {
+      stop("feature_names must be a nonempty vector of unique tip labels.")
     }
-    floor_length <- min(positive) * floor_factor
-    bad <- !is.finite(tree$edge.length) | tree$edge.length < floor_length
-    tree$edge.length[bad] <- floor_length
-  }
-
-  A <- .pgl_build_adjacency_matrix(tree)
-  degree <- rowSums(A)
-  if (any(degree <= 0)) {
-    stop(
-      "The tree graph contains an isolated node (zero total branch length ",
-      "touching it). Run check_zero_branch_lengths() and/or set check = TRUE."
-    )
-  }
-  D_inv_sqrt <- diag(1 / sqrt(degree))
-  L_norm <- diag(nrow(A)) - D_inv_sqrt %*% A %*% D_inv_sqrt
-
-  L_plus <- MASS::ginv(L_norm)
-  dimnames(L_plus) <- dimnames(A)
-
-  C <- L_plus[tree$tip.label, tree$tip.label, drop = FALSE]
-  scale_diag <- diag(1 / sqrt(diag(C)))
-  C <- scale_diag %*% C %*% scale_diag
-  dimnames(C) <- list(tree$tip.label, tree$tip.label)
-
-  # small nugget for numerical stability before projecting to nearest
-  # correlation matrix
-  C <- C + jitter * diag(nrow(C))
-
-  if (requireNamespace("Matrix", quietly = TRUE)) {
-    C <- as.matrix(Matrix::nearPD(
-      C, corr = TRUE, keepDiag = TRUE, maxit = 1000, eig.tol = 1e-8
-    )$mat)
-    dimnames(C) <- list(tree$tip.label, tree$tip.label)
-  } else {
-    ok <- tryCatch({ chol(C); TRUE }, error = function(e) FALSE)
-    if (!ok) {
-      warning(
-        "Package 'Matrix' is not installed and C is not positive definite; ",
-        "returning the un-projected matrix. Install 'Matrix' for a robust ",
-        "nearest-correlation-matrix projection (chol(C) may fail downstream)."
-      )
+    missing <- setdiff(feature_names, rownames(covariance))
+    if (length(missing)) {
+      stop("Tree is missing feature(s): ", paste(missing, collapse = ", "))
     }
+    covariance <- covariance[feature_names, feature_names, drop = FALSE]
   }
-  C
+  .pgl_stabilize_correlation(stats::cov2cor(covariance), eigen_floor)
+}
+
+#' Adaptive borrowing kernel
+#'
+#' @param R_phylo stabilized phylogenetic correlation matrix
+#' @param omega borrowing strength in [0,1]
+#' @return (1-omega)I + omega R_phylo
+#' @export
+pgl_borrowing_kernel <- function(R_phylo, omega) {
+  if (length(omega) != 1L || !is.finite(omega) || omega < 0 || omega > 1) {
+    stop("omega must be a finite scalar in [0,1].")
+  }
+  R_phylo <- as.matrix(R_phylo)
+  if (!is.numeric(R_phylo) || nrow(R_phylo) != ncol(R_phylo) ||
+      any(!is.finite(R_phylo))) stop("R_phylo must be a finite square matrix.")
+  K <- (1 - omega) * diag(nrow(R_phylo)) + omega * R_phylo
+  dimnames(K) <- dimnames(R_phylo)
+  K
 }

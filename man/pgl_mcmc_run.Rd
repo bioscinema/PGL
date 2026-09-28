@@ -2,42 +2,32 @@
 % Please edit documentation in R/pgl_mcmc.R
 \name{pgl_mcmc_run}
 \alias{pgl_mcmc_run}
-\alias{pgl_mcmc_step}
-\title{Run the MCMC sampler (low-level interface)}
+\title{Run the compiled sampler}
 \usage{
-pgl_mcmc_run(n_iter, thin, init_state, data, prior = pgl_default_prior(),
-  control = pgl_default_control(), adapt = pgl_default_adapt())
-
-pgl_mcmc_step(state, data, prior = pgl_default_prior(),
-  control = pgl_default_control())
+pgl_mcmc_run(
+  n_iter,
+  thin,
+  init_state,
+  data,
+  prior = pgl_default_prior(),
+  control = pgl_default_control(),
+  adapt = pgl_default_adapt()
+)
 }
 \arguments{
-\item{n_iter}{total number of MCMC iterations}
+\item{n_iter}{Number of MCMC iterations.}
 
-\item{thin}{thinning interval for stored draws}
+\item{thin}{Store every `thin`th draw.}
 
-\item{init_state}{initial state, see \code{\link{pgl_init_state}}}
+\item{init_state}{Initial state from [pgl_init_state()].}
 
-\item{data}{a list with elements \code{x}, \code{z}, \code{eta}, \code{C_inv}, \code{chol_C}, \code{y}}
+\item{data}{Sampler data as assembled by [pgl_fit()].}
 
-\item{prior, control, adapt}{see \code{\link{pgl_default_prior}},
-\code{\link{pgl_default_control}}, \code{\link{pgl_default_adapt}}}
-
-\item{state}{a list with elements \code{u}, \code{beta}, \code{beta_tilde}, \code{lambda},
-\code{tau}, \code{gamma}, \code{sigma} (as produced by \code{\link{pgl_init_state}})}
+\item{prior, control, adapt}{Prior, proposal, and adaptation lists.}
 }
 \value{
-\code{pgl_mcmc_run()} returns a list with elements \code{chain} (list of stored
-\code{beta}/\code{tau} draws), \code{acc} (per-iteration acceptance rates), and \code{steps}
-(per-iteration adapted proposal SDs).
-
-\code{pgl_mcmc_step()} returns a list with elements \code{state} (the updated
-state) and \code{acc} (per-parameter acceptance indicators for that step).
+Raw chain, acceptance and step-size traces, and final state.
 }
 \description{
-\code{pgl_mcmc_run()} is the R interface to the compiled \code{mcmc_run_cpp()}
-routine and runs a full adaptive MCMC chain; \code{\link{pgl_fit}} is the
-recommended higher-level entry point built on top of it.
-\code{pgl_mcmc_step()} runs a single Metropolis-within-Gibbs sweep and is
-mainly useful for debugging or step-by-step inspection of the sampler.
+Run the compiled sampler
 }

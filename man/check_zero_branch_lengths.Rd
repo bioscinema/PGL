@@ -7,34 +7,32 @@
 check_zero_branch_lengths(tree, near_zero_tol = 1e-10)
 }
 \arguments{
-\item{tree}{an object of class \code{"phylo"} (e.g. from \code{ape::read.tree()} or
-\code{phyloseq::phy_tree()})}
+\item{tree}{an object of class `"phylo"` (e.g. from [ape::read.tree()] or
+`phyloseq::phy_tree()`)}
 
-\item{near_zero_tol}{branch lengths in \verb{(0, near_zero_tol)} are flagged
-separately as "near zero" (default \code{1e-10})}
+\item{near_zero_tol}{branch lengths in `(0, near_zero_tol)` are flagged
+separately as "near zero" (default `1e-10`)}
 }
 \value{
-an object of class \code{"pgl_branch_check"} (a list) with elements:
-\describe{
-\item{n_tips, n_internal_nodes, n_branches}{basic tree counts}
-\item{branch_length_summary}{\code{summary()} of \code{tree$edge.length}}
-\item{n_zero, n_near_zero, n_negative, n_nonfinite}{counts of
-problematic branches}
-\item{zero_edges}{data frame of edge index / parent / child / length
-for exactly-zero-length branches}
-\item{has_zero_branch_lengths}{logical, \code{TRUE} if any branch length is
-exactly zero}
-\item{ok}{logical, \code{TRUE} if there are no zero, negative, or
-non-finite branch lengths}
-}
+an object of class `"pgl_branch_check"` (a list) with elements:
+  \describe{
+    \item{n_tips, n_internal_nodes, n_branches}{basic tree counts}
+    \item{branch_length_summary}{`summary()` of `tree$edge.length`}
+    \item{n_zero, n_near_zero, n_negative, n_nonfinite}{counts of
+      problematic branches}
+    \item{zero_edges}{data frame of edge index / parent / child / length
+      for exactly-zero-length branches}
+    \item{has_zero_branch_lengths}{logical, `TRUE` if any branch length is
+      exactly zero}
+    \item{ok}{logical, `TRUE` if there are no zero, negative, or
+      non-finite branch lengths}
+  }
 }
 \description{
-Zero, negative, or non-finite branch lengths break the graph-Laplacian
-construction used by \code{\link{compute_phylogenetic_correlation}} (isolated or
-degenerate nodes, singular degree matrix, etc.), so it is useful to
-inspect a tree before fitting. This mirrors the "Check for zero-branch
-lengths in phylogenetic tree" diagnostic used during exploratory
-analysis.
+Zero, negative, or non-finite branch lengths can make Brownian
+root-to-tip covariance degenerate. Inspect the supplied rooted tree before
+calling [compute_phylogenetic_correlation()], which floors invalid and
+very short edges for numerical stability.
 }
 \examples{
 \dontrun{
